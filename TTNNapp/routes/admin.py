@@ -2,6 +2,7 @@ from flask import Blueprint, flash, redirect, render_template, request, url_for
 from ..decorators import role_required
 from ..models import Role, User
 from ..services.account_service import create_account
+from ..services.report_service import get_admin_dashboard_data
 bp = Blueprint("admin", __name__, url_prefix="/admin")
 @bp.get("/regulations")
 @role_required("ADMIN")
@@ -19,3 +20,8 @@ def users():
             flash(str(error), "danger")
         return redirect(url_for("admin.users"))
     return render_template("admin/users.html", users=User.query.order_by(User.user_id.desc()).all(), roles=Role.query.order_by(Role.role_id).all())
+@bp.get("/dashboard")
+@role_required("ADMIN")
+def dashboard():
+    dashboard_data = get_admin_dashboard_data()
+    return render_template("admin/dashboard.html", dashboard=dashboard_data)

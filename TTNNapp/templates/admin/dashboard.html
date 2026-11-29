@@ -1,0 +1,247 @@
+
+{% extends 'admin/base.html' %}
+
+{% block title %}Tổng quan | VIETEDU{% endblock %}
+
+{% block content %}
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h1>Tổng quan hệ thống</h1>
+        <p class="page-description mb-0">
+            Quản lý và theo dõi hoạt động trung tâm ngoại ngữ
+        </p>
+    </div>
+    <span class="text-secondary small">
+        <i class="bi bi-calendar3 me-2"></i>
+        {{ today if today else 'Hôm nay' }}
+    </span>
+</div>
+
+<div class="row g-3 mb-4">
+
+    <div class="col-xl-3 col-md-6">
+        <div class="stat-card">
+            <div class="d-flex justify-content-between">
+                <span class="stat-title">Tổng học viên</span>
+                <i class="bi bi-people stat-icon"></i>
+            </div>
+            <div class="stat-value">
+                {{ dashboard.total_students }}
+            </div>
+            <small class="text-secondary">Tổng số hồ sơ học viên</small>
+        </div>
+    </div>
+
+    <div class="col-xl-3 col-md-6">
+        <div class="stat-card">
+            <div class="d-flex justify-content-between">
+                <span class="stat-title">Khóa học đang mở</span>
+                <i class="bi bi-book stat-icon"></i>
+            </div>
+            <div class="stat-value">
+                {{ dashboard.active_courses }}
+            </div>
+            <small class="text-secondary">Khóa học đang hoạt động</small>
+        </div>
+    </div>
+
+    <div class="col-xl-3 col-md-6">
+        <div class="stat-card">
+            <div class="d-flex justify-content-between">
+                <span class="stat-title">Lớp học đang hoạt động</span>
+                <i class="bi bi-journal-bookmark stat-icon"></i>
+            </div>
+            <div class="stat-value">
+                {{ dashboard.active_classes }}
+            </div>
+            <small class="text-secondary">Lớp đang mở hoặc đang học</small>
+        </div>
+    </div>
+
+    <div class="col-xl-3 col-md-6">
+        <div class="stat-card">
+            <div class="d-flex justify-content-between">
+                <span class="stat-title">Doanh thu tháng này</span>
+                <i class="bi bi-currency-dollar stat-icon"></i>
+            </div>
+            <div class="stat-value" style="font-size: 23px;">
+                {{ "{:,.0f}".format(dashboard.monthly_revenue|float).replace(",", ".") }} đ
+            </div>
+            <small class="text-secondary">Các khoản thanh toán thành công</small>
+        </div>
+    </div>
+
+</div>
+
+<div class="row g-4 mb-4">
+
+    <div class="col-lg-8">
+        <div class="card h-100">
+            <div class="card-header">
+                <i class="bi bi-graph-up me-2 text-primary"></i>
+                Biểu đồ doanh thu 6 tháng gần nhất
+            </div>
+            <div class="card-body">
+                <canvas id="revenueChart" height="110"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card h-100">
+            <div class="card-header">
+                <i class="bi bi-info-circle me-2 text-primary"></i>
+                Thông tin hệ thống
+            </div>
+            <div class="card-body">
+                <div class="d-flex justify-content-between mb-3">
+                    <span class="text-secondary">Tổng học viên</span>
+                    <strong>{{ dashboard.total_students }}</strong>
+                </div>
+
+                <hr>
+
+                <div class="d-flex justify-content-between mb-3">
+                    <span class="text-secondary">Khóa học hoạt động</span>
+                    <strong>{{ dashboard.active_courses }}</strong>
+                </div>
+
+                <hr>
+
+                <div class="d-flex justify-content-between mb-3">
+                    <span class="text-secondary">Lớp học hoạt động</span>
+                    <strong>{{ dashboard.active_classes }}</strong>
+                </div>
+
+                <hr>
+
+                <div class="d-flex justify-content-between">
+                    <span class="text-secondary">Trạng thái hệ thống</span>
+                    <span class="badge bg-success">Đang hoạt động</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>
+            <i class="bi bi-person-lines-fill me-2 text-primary"></i>
+            Học viên đăng ký gần đây
+        </span>
+
+        <a href="{{ url_for('admin.users') }}" class="btn btn-sm btn-outline-primary">
+            Quản lý tài khoản
+        </a>
+    </div>
+
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>Mã học viên</th>
+                        <th>Họ và tên</th>
+                        <th>Khóa học</th>
+                        <th>Ngày đăng ký</th>
+                        <th>Học phí</th>
+                        <th>Trạng thái</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for item in dashboard.recent_enrollments %}
+                    <tr>
+                        <td>{{ item['student_code'] }}</td>
+                        <td>{{ item['full_name'] }}</td>
+                        <td>{{ item['course_name'] }}</td>
+                        <td>{{ item['enrollment_date'].strftime('%d/%m/%Y') }}</td>
+                        <td>
+                            {{ "{:,.0f}".format(item['tuition_fee']|float).replace(",", ".") }} đ
+                        </td>
+                        <td>
+                            {% if item['enrollment_status'] == 'CONFIRMED' %}
+                                <span class="badge bg-success">Đã xác nhận</span>
+                            {% elif item['enrollment_status'] == 'STUDYING' %}
+                                <span class="badge bg-primary">Đang học</span>
+                            {% elif item['enrollment_status'] == 'PENDING' %}
+                                <span class="badge bg-warning text-dark">Chờ xác nhận</span>
+                            {% elif item['enrollment_status'] == 'COMPLETED' %}
+                                <span class="badge bg-info">Hoàn thành</span>
+                            {% else %}
+                                <span class="badge bg-secondary">Đã hủy</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="6" class="text-center text-secondary py-4">
+                            Chưa có dữ liệu đăng ký học viên.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+
+            </table>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+    const labels = [
+        {% for item in dashboard.monthly_revenue_chart %}
+            {{ item['month_label']|tojson }}{% if not loop.last %},{% endif %}
+        {% endfor %}
+    ];
+
+    const revenues = [
+        {% for item in dashboard.monthly_revenue_chart %}
+            {{ item['revenue']|float }}{% if not loop.last %},{% endif %}
+        {% endfor %}
+    ];
+
+    new Chart(document.getElementById("revenueChart"), {
+        type: "line",
+        data: {
+            labels: labels,
+            datasets: [{
+                label: "Doanh thu (VNĐ)",
+                data: revenues,
+                borderColor: "#2864e8",
+                backgroundColor: "rgba(40, 100, 232, 0.12)",
+                fill: true,
+                tension: 0.35,
+                borderWidth: 2,
+                pointRadius: 4
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: true,
+            plugins: {
+                legend: {
+                    display: true
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        callback: function(value) {
+                            return new Intl.NumberFormat("vi-VN").format(value);
+                        }
+                    }
+                }
+            }
+        }
+    });
+</script>
+{% endblock %}
