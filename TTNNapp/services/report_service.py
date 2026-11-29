@@ -54,19 +54,19 @@ def get_admin_dashboard_data():
 
     monthly_revenue_chart = db.session.execute(
         text("""
-            SELECT
-                DATE_FORMAT(payment_date, '%Y-%m') AS month_key,
-                DATE_FORMAT(payment_date, '%m/%Y') AS month_label,
-                COALESCE(SUM(payment_amount), 0) AS revenue
-            FROM payments
-            WHERE payment_status = 'SUCCESS'
-            AND payment_date >= DATE_SUB(
-                DATE_FORMAT(CURRENT_DATE(), '%Y-%m-01'),
-                INTERVAL 5 MONTH
-            )
-            GROUP BY DATE_FORMAT(payment_date, '%Y-%m')
-            ORDER BY month_key
-        """)
+                SELECT
+                    DATE_FORMAT(payment_date, '%Y-%m') AS month_key,
+                    DATE_FORMAT(MIN(payment_date), '%m/%Y') AS month_label,
+                    COALESCE(SUM(payment_amount), 0) AS revenue
+                FROM payments
+                WHERE payment_status = 'SUCCESS'
+                AND payment_date >= DATE_SUB(
+                    DATE_FORMAT(CURRENT_DATE(), '%Y-%m-01'),
+                    INTERVAL 5 MONTH
+                )
+                GROUP BY DATE_FORMAT(payment_date, '%Y-%m')
+                ORDER BY month_key
+            """)
     ).mappings().all()
 
     return {
