@@ -1,2 +1,284 @@
-{% extends 'base.html' %}{% block content %}
-<h1>Quản lý khóa học</h1>{% endblock %}
+
+{% extends 'admin/base.html' %}
+
+{% block title %}Quản lý khóa học | VIETEDU{% endblock %}
+
+{% block content %}
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h1>Quản lý khóa học</h1>
+        <p class="page-description mb-0">
+            Quản lý danh sách khóa học và cấp độ đào tạo của trung tâm.
+        </p>
+    </div>
+    <a href="#create-course-form" class="btn btn-primary">
+        <i class="bi bi-plus-lg me-1"></i>
+        Thêm khóa học
+    </a>
+</div>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}
+    <div class="alert alert-{{ category }} alert-dismissible fade show">
+        {{ message }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+    {% endfor %}
+{% endwith %}
+
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="stat-card">
+            <div class="stat-title">Khóa học tìm thấy</div>
+            <div class="stat-value">{{ courses|length }}</div>
+            <small class="text-secondary">Theo điều kiện lọc hiện tại</small>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="stat-card">
+            <div class="stat-title">Đang hoạt động</div>
+            <div class="stat-value">
+                {{ courses|selectattr('course_status', 'equalto', 'ACTIVE')|list|length }}
+            </div>
+            <small class="text-secondary">Khóa học đang mở</small>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="stat-card">
+            <div class="stat-title">Cấp độ đào tạo</div>
+            <div class="stat-value">{{ levels|length }}</div>
+            <small class="text-secondary">Các cấp độ hiện có</small>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-header">
+        <i class="bi bi-funnel me-2 text-primary"></i>
+        Tìm kiếm và lọc khóa học
+    </div>
+
+    <div class="card-body">
+        <form method="GET" action="{{ url_for('admin.courses') }}">
+            <div class="row g-3 align-items-end">
+
+                <div class="col-lg-5">
+                    <label for="course-search" class="form-label">Tìm kiếm</label>
+                    <input type="text" id="course-search" name="q"
+                           class="form-control"
+                           value="{{ keyword }}"
+                           placeholder="Nhập mã hoặc tên khóa học">
+                </div>
+
+                <div class="col-lg-3">
+                    <label for="course-level-filter" class="form-label">Cấp độ</label>
+                    <select id="course-level-filter" name="level_id" class="form-select">
+                        <option value="">Tất cả cấp độ</option>
+                        {% for level in levels %}
+                            {% if selected_level == level['level_id'] %}
+                            <option value="{{ level['level_id'] }}" selected>
+                                {{ level['level_name'] }}
+                            </option>
+                            {% else %}
+                            <option value="{{ level['level_id'] }}">
+                                {{ level['level_name'] }}
+                            </option>
+                            {% endif %}
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="col-lg-2">
+                    <label for="course-status-filter" class="form-label">Trạng thái</label>
+                    <select id="course-status-filter" name="status" class="form-select">
+                        <option value="">Tất cả</option>
+                        {% if selected_status == 'ACTIVE' %}
+                        <option value="ACTIVE" selected>Đang hoạt động</option>
+                        {% else %}
+                        <option value="ACTIVE">Đang hoạt động</option>
+                        {% endif %}
+
+                        {% if selected_status == 'INACTIVE' %}
+                        <option value="INACTIVE" selected>Ngừng hoạt động</option>
+                        {% else %}
+                        <option value="INACTIVE">Ngừng hoạt động</option>
+                        {% endif %}
+                    </select>
+                </div>
+
+                <div class="col-lg-2 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary flex-grow-1">
+                        <i class="bi bi-search"></i> Lọc
+                    </button>
+                    <a href="{{ url_for('admin.courses') }}"
+                       class="btn btn-outline-secondary">
+                        <i class="bi bi-arrow-counterclockwise"></i>
+                    </a>
+                </div>
+
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card mb-4" id="create-course-form">
+    <div class="card-header">
+        <i class="bi bi-plus-circle me-2 text-primary"></i>
+        Thêm khóa học mới
+    </div>
+
+    <div class="card-body">
+        <form method="POST" action="{{ url_for('admin.courses') }}">
+            <div class="row g-3">
+
+                <div class="col-md-4">
+                    <label for="new-course-code" class="form-label">Mã khóa học</label>
+                    <input type="text" id="new-course-code" name="course_code"
+                           class="form-control" required
+                           maxlength="30" placeholder="VD: ENG-B1">
+                </div>
+
+                <div class="col-md-8">
+                    <label for="new-course-name" class="form-label">Tên khóa học</label>
+                    <input type="text" id="new-course-name" name="course_name"
+                           class="form-control" required
+                           maxlength="150" placeholder="Nhập tên khóa học">
+                </div>
+
+                <div class="col-md-4">
+                    <label for="new-course-level" class="form-label">Cấp độ</label>
+                    <select id="new-course-level" name="level_id" class="form-select" required>
+                        <option value="">Chọn cấp độ</option>
+                        {% for level in levels %}
+                        <option value="{{ level['level_id'] }}">
+                            {{ level['level_name'] }} -
+                            {{ "{:,.0f}".format(level['tuition_fee']|float).replace(",", ".") }} đ
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="col-md-4">
+                    <label for="new-course-duration" class="form-label">Thời lượng (giờ)</label>
+                    <input type="number" id="new-course-duration" name="duration_hours"
+                           class="form-control" min="0"
+                           value="0" required>
+                </div>
+
+                <div class="col-md-4">
+                    <label for="new-course-status" class="form-label">Trạng thái</label>
+                    <select id="new-course-status" name="course_status" class="form-select">
+                        <option value="ACTIVE">Đang hoạt động</option>
+                        <option value="INACTIVE">Ngừng hoạt động</option>
+                    </select>
+                </div>
+
+                <div class="col-12">
+                    <label for="new-course-description" class="form-label">Mô tả khóa học</label>
+                    <textarea id="new-course-description" name="description"
+                              class="form-control" rows="3"
+                              placeholder="Nhập mô tả khóa học"></textarea>
+                </div>
+
+                <div class="col-12">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-save me-1"></i>
+                        Lưu khóa học
+                    </button>
+                </div>
+
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>
+            <i class="bi bi-book me-2 text-primary"></i>
+            Danh sách khóa học
+        </span>
+        <span class="badge text-bg-primary">
+            {{ courses|length }} khóa học
+        </span>
+    </div>
+
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Mã khóa học</th>
+                        <th>Tên khóa học</th>
+                        <th>Cấp độ</th>
+                        <th>Thời lượng</th>
+                        <th>Học phí</th>
+                        <th>Trạng thái</th>
+                        <th class="text-center">Thao tác</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for course in courses %}
+                    <tr>
+                        <td class="fw-semibold">
+                            {{ course['course_code'] }}
+                        </td>
+
+                        <td>{{ course['course_name'] }}</td>
+
+                        <td>
+                            <span class="badge bg-info text-dark">
+                                {{ course['level_name'] }}
+                            </span>
+                        </td>
+
+                        <td>{{ course['duration_hours'] }} giờ</td>
+
+                        <td>
+                            {{ "{:,.0f}".format(course['tuition_fee']|float).replace(",", ".") }} đ
+                        </td>
+
+                        <td>
+                            {% if course['course_status'] == 'ACTIVE' %}
+                            <span class="badge bg-success">Đang hoạt động</span>
+                            {% else %}
+                            <span class="badge bg-secondary">Ngừng hoạt động</span>
+                            {% endif %}
+                        </td>
+
+                        <td class="text-center">
+                            <div class="d-flex justify-content-center gap-2">
+                                <a href="{{ url_for('admin.edit_course', course_id=course['course_id']) }}"
+                                   class="btn btn-sm btn-outline-primary">
+                                    <i class="bi bi-pencil"></i>
+                                </a>
+
+                                <form method="POST"
+                                      action="{{ url_for('admin.remove_course', course_id=course['course_id']) }}"
+                                      onsubmit="return confirm('Bạn có chắc chắn muốn xóa khóa học này?')">
+                                    <button type="submit"
+                                            class="btn btn-sm btn-outline-danger">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="7" class="text-center text-secondary py-4">
+                            Chưa có khóa học phù hợp.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+{% endblock %}

@@ -1,4 +1,82 @@
-{% extends 'base.html' %}{% block title %}Báo cáo{% endblock %}{% block content %}
-<h1>Thống kê - báo cáo</h1>
-<p>Sĩ số, tỷ lệ đạt và doanh thu sẽ được hiển thị tại đây.</p>
+{% extends 'admin/base.html' %}
+
+{% block title %}Thống kê & Báo cáo | VIETEDU{% endblock %}
+
+{% block content %}
+
+<div class="mb-4">
+    <h1>Thống kê & Báo cáo</h1>
+    <p class="page-description">
+        Tổng quan tình hình hoạt động của trung tâm.
+    </p>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-6 col-xl-3">
+        <div class="stat-card">
+            <div class="stat-title">Tổng học viên</div>
+            <div class="stat-value">
+                {{ dashboard.total_students or 0 }}
+            </div>
+            <small class="text-secondary">Số học viên trong hệ thống</small>
+        </div>
+    </div>
+
+    <div class="col-md-6 col-xl-3">
+        <div class="stat-card">
+            <div class="stat-title">Khóa học đang hoạt động</div>
+            <div class="stat-value">
+                {{ dashboard.active_courses or 0 }}
+            </div>
+            <small class="text-secondary">Số khóa học đang mở</small>
+        </div>
+    </div>
+
+    <div class="col-md-6 col-xl-3">
+        <div class="stat-card">
+            <div class="stat-title">Lớp học đang hoạt động</div>
+            <div class="stat-value">
+                {{ dashboard.active_classes or 0 }}
+            </div>
+            <small class="text-secondary">Lớp đang mở hoặc giảng dạy</small>
+        </div>
+    </div>
+
+    <div class="col-md-6 col-xl-3">
+        <div class="stat-card">
+            <div class="stat-title">Doanh thu tháng này</div>
+            <div class="stat-value">
+                {{ "{:,.0f}".format(dashboard.monthly_revenue or 0) }}
+                <small>VNĐ</small>
+            </div>
+            <small class="text-secondary">Tổng thanh toán thành công</small>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <i class="bi bi-bar-chart-line me-2 text-primary"></i>
+        Tổng quan hoạt động
+    </div>
+
+    <div class="card-body">
+        <p class="mb-2">
+            Hệ thống hiện có
+            <strong>{{ dashboard.total_students or 0 }} học viên</strong>,
+            <strong>{{ dashboard.active_courses or 0 }} khóa học</strong>
+            và
+            <strong>{{ dashboard.active_classes or 0 }} lớp học</strong>
+            đang hoạt động.
+        </p>
+
+        <p class="text-secondary mb-0">
+            Doanh thu tháng này:
+            <strong>
+                {{ "{:,.0f}".format(dashboard.monthly_revenue or 0) }} VNĐ
+            </strong>.
+        </p>
+    </div>
+</div>
+
 {% endblock %}

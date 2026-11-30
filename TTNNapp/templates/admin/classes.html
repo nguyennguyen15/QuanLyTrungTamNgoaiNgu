@@ -1,2 +1,332 @@
-{% extends 'base.html' %}{% block content %}
-<h1>Quản lý lớp học</h1>{% endblock %}
+{% extends "admin/base.html" %}
+
+{% block title %}Quản lý lớp học{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold mb-1">Quản lý lớp học</h2>
+            <p class="text-muted mb-0">Quản lý thông tin và danh sách các lớp học</p>
+        </div>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+            <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        {% endfor %}
+    {% endwith %}
+
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white py-3">
+            <h5 class="mb-0 fw-semibold">Thêm lớp học mới</h5>
+        </div>
+
+        <div class="card-body">
+            <form method="POST" action="{{ url_for('admin.classes') }}">
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label for="class_code" class="form-label">Mã lớp</label>
+                        <input type="text" class="form-control" id="class_code" name="class_code" required>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label for="class_name" class="form-label">Tên lớp</label>
+                        <input type="text" class="form-control" id="class_name" name="class_name" required>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label for="max_students" class="form-label">Sĩ số tối đa</label>
+                        <input type="number" class="form-control" id="max_students" name="max_students" min="1" value="20" required>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="course_id" class="form-label">Khóa học</label>
+                        <select class="form-select" id="course_id" name="course_id" required>
+                            <option value="">-- Chọn khóa học --</option>
+                            {% for course in courses %}
+                                <option value="{{ course.course_id }}" data-level-id="{{ course.level_id }}">
+                                    {{ course.course_code }} - {{ course.course_name }} ({{ course.level_name }})
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="term_id" class="form-label">Học kỳ</label>
+                        <select class="form-select" id="term_id" name="term_id" required>
+                            <option value="">-- Chọn học kỳ --</option>
+                            {% for term in terms %}
+                                <option value="{{ term.term_id }}">
+                                    {{ term.term_code }} - {{ term.term_name }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="teacher_id" class="form-label">Giáo viên</label>
+                        <select class="form-select" id="teacher_id" name="teacher_id" required>
+                            <option value="">-- Chọn giáo viên --</option>
+                            {% for teacher in teachers %}
+                                <option value="{{ teacher.teacher_id }}">
+                                    {{ teacher.teacher_code }} - {{ teacher.full_name }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="scheme_id" class="form-label">Thang điểm</label>
+                        <select class="form-select" id="scheme_id" name="scheme_id" required>
+                            <option value="">-- Chọn thang điểm --</option>
+                            {% for scheme in schemes %}
+                                <option
+                                    value="{{ scheme.scheme_id }}"
+                                    data-level-id="{{ scheme.level_id }}"
+                                    data-term-id="{{ scheme.term_id }}"
+                                >
+                                    {{ scheme.scheme_name }} - {{ scheme.level_name }} - {{ scheme.term_name }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="start_date" class="form-label">Ngày bắt đầu</label>
+                        <input type="date" class="form-control" id="start_date" name="start_date" required>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="end_date" class="form-label">Ngày kết thúc</label>
+                        <input type="date" class="form-control" id="end_date" name="end_date" required>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="class_status" class="form-label">Trạng thái</label>
+                        <select class="form-select" id="class_status" name="class_status" required>
+                            <option value="PLANNED">Chưa khai giảng</option>
+                            <option value="OPEN">Đang mở đăng ký</option>
+                            <option value="IN_PROGRESS">Đang giảng dạy</option>
+                            <option value="COMPLETED">Đã hoàn thành</option>
+                            <option value="CANCELLED">Đã hủy</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="mt-4">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-plus-lg me-1"></i> Thêm lớp học
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white py-3">
+            <h5 class="mb-0 fw-semibold">Danh sách lớp học</h5>
+        </div>
+
+        <div class="card-body">
+            <form method="GET" action="{{ url_for('admin.classes') }}" class="row g-3 mb-4">
+                <div class="col-md-3">
+<label for="class_keyword" class="visually-hidden">Tìm kiếm lớp học</label>
+<input
+    type="text"
+    class="form-control"
+    id="class_keyword"
+    name="q"
+    placeholder="Tìm mã hoặc tên lớp..."
+    value="{{ keyword }}"
+>
+                </div>
+
+                <div class="col-md-3">
+                    <select class="form-select" name="course_id">
+                        <option value="">Tất cả khóa học</option>
+                        {% for course in courses %}
+                            {% if selected_course == course.course_id %}
+                                <option value="{{ course.course_id }}" selected>
+                                    {{ course.course_name }}
+                                </option>
+                            {% else %}
+                                <option value="{{ course.course_id }}">
+                                    {{ course.course_name }}
+                                </option>
+                            {% endif %}
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="col-md-3">
+                    <select class="form-select" name="term_id">
+                        <option value="">Tất cả học kỳ</option>
+                        {% for term in terms %}
+                            {% if selected_term == term.term_id %}
+                                <option value="{{ term.term_id }}" selected>
+                                    {{ term.term_name }}
+                                </option>
+                            {% else %}
+                                <option value="{{ term.term_id }}">
+                                    {{ term.term_name }}
+                                </option>
+                            {% endif %}
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="col-md-2">
+    <select class="form-select" name="status">
+        <option value="">Tất cả trạng thái</option>
+
+        {% if selected_status == "PLANNED" %}
+            <option value="PLANNED" selected>Chưa khai giảng</option>
+        {% else %}
+            <option value="PLANNED">Chưa khai giảng</option>
+        {% endif %}
+
+        {% if selected_status == "OPEN" %}
+            <option value="OPEN" selected>Đang mở đăng ký</option>
+        {% else %}
+            <option value="OPEN">Đang mở đăng ký</option>
+        {% endif %}
+
+        {% if selected_status == "IN_PROGRESS" %}
+            <option value="IN_PROGRESS" selected>Đang giảng dạy</option>
+        {% else %}
+            <option value="IN_PROGRESS">Đang giảng dạy</option>
+        {% endif %}
+
+        {% if selected_status == "COMPLETED" %}
+            <option value="COMPLETED" selected>Đã hoàn thành</option>
+        {% else %}
+            <option value="COMPLETED">Đã hoàn thành</option>
+        {% endif %}
+
+        {% if selected_status == "CANCELLED" %}
+            <option value="CANCELLED" selected>Đã hủy</option>
+        {% else %}
+            <option value="CANCELLED">Đã hủy</option>
+        {% endif %}
+    </select>
+</div>
+
+                <div class="col-md-1">
+                    <button type="submit" class="btn btn-primary w-100">
+                        <i class="bi bi-search"></i>
+                    </button>
+                </div>
+            </form>
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Mã lớp</th>
+                            <th>Tên lớp</th>
+                            <th>Khóa học</th>
+                            <th>Học kỳ</th>
+                            <th>Giáo viên</th>
+                            <th>Sĩ số</th>
+                            <th>Trạng thái</th>
+                            <th class="text-center">Thao tác</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        {% for item in classes %}
+                            <tr>
+                                <td class="fw-semibold">{{ item.class_code }}</td>
+                                <td>{{ item.class_name }}</td>
+                                <td>{{ item.course_name }}</td>
+                                <td>{{ item.term_name }}</td>
+                                <td>{{ item.teacher_name }}</td>
+                                <td>{{ item.current_students }}/{{ item.max_students }}</td>
+                                <td>
+                                    {% if item.class_status == "PLANNED" %}
+                                        <span class="badge bg-secondary">Chưa khai giảng</span>
+                                    {% elif item.class_status == "OPEN" %}
+                                        <span class="badge bg-info">Đang mở đăng ký</span>
+                                    {% elif item.class_status == "IN_PROGRESS" %}
+                                        <span class="badge bg-success">Đang giảng dạy</span>
+                                    {% elif item.class_status == "COMPLETED" %}
+                                        <span class="badge bg-primary">Đã hoàn thành</span>
+                                    {% else %}
+                                        <span class="badge bg-danger">Đã hủy</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-center">
+                                    <a
+                                        href="{{ url_for('admin.edit_class', class_id=item.class_id) }}"
+                                        class="btn btn-sm btn-outline-primary"
+                                    >
+                                        <i class="bi bi-pencil-square"></i>
+                                    </a>
+
+                                    <form
+                                        method="POST"
+                                        action="{{ url_for('admin.remove_class', class_id=item.class_id) }}"
+                                        class="d-inline"
+                                        onsubmit="return confirm('Bạn có chắc chắn muốn xóa lớp học này?');"
+                                    >
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                        {% else %}
+                            <tr>
+                                <td colspan="8" class="text-center text-muted py-4">
+                                    Không tìm thấy lớp học nào.
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const courseSelect = document.getElementById("course_id");
+    const termSelect = document.getElementById("term_id");
+    const schemeSelect = document.getElementById("scheme_id");
+
+    function filterSchemes() {
+        const selectedCourse = courseSelect.options[courseSelect.selectedIndex];
+        const levelId = selectedCourse.dataset.levelId || "";
+        const termId = termSelect.value;
+
+        Array.from(schemeSelect.options).forEach(option => {
+            if (!option.value) {
+                return;
+            }
+
+            const matchesLevel = !levelId || option.dataset.levelId === levelId;
+            const matchesTerm = !termId || option.dataset.termId === termId;
+            const matches = matchesLevel && matchesTerm;
+
+            option.hidden = !matches;
+            option.disabled = !matches;
+        });
+
+        const selectedScheme = schemeSelect.options[schemeSelect.selectedIndex];
+
+        if (selectedScheme && selectedScheme.disabled) {
+            schemeSelect.value = "";
+        }
+    }
+
+    courseSelect.addEventListener("change", filterSchemes);
+    termSelect.addEventListener("change", filterSchemes);
+    filterSchemes();
+</script>
+{% endblock %}

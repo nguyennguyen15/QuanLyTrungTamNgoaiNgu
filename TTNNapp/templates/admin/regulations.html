@@ -1,4 +1,3 @@
-
 {% extends 'admin/base.html' %}
 
 {% block title %}Cài đặt quy định | VIETEDU{% endblock %}
@@ -12,14 +11,103 @@
     </p>
 </div>
 
+{% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}
+        <div class="alert alert-{{ category }} alert-dismissible fade show">
+            {{ message }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    {% endfor %}
+{% endwith %}
+
+<div class="card mb-4">
+    <div class="card-header">
+        <i class="bi bi-cash-stack me-2 text-primary"></i>
+        Học phí theo cấp độ
+    </div>
+
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Mã cấp độ</th>
+                        <th>Tên cấp độ</th>
+                        <th>Học phí hiện tại</th>
+                        <th>Cập nhật học phí</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for level in levels %}
+                        <tr>
+                            <td class="fw-semibold">{{ level.level_code }}</td>
+                            <td>{{ level.level_name }}</td>
+                            <td>
+                                {{ "{:,.0f}".format(level.tuition_fee) }} VNĐ
+                            </td>
+                            <td>
+                                <form
+                                    method="POST"
+                                    action="{{ url_for('admin.regulations') }}"
+                                    class="d-flex gap-2"
+                                >
+                                    <input
+                                        type="hidden"
+                                        name="level_id"
+                                        value="{{ level.level_id }}"
+                                    >
+
+                                    <input
+                                        type="number"
+                                        name="tuition_fee"
+                                        class="form-control"
+                                        min="0"
+                                        step="1000"
+                                        value="{{ level.tuition_fee }}"
+                                        required
+                                    >
+
+                                    <button type="submit" class="btn btn-primary">
+                                        <i class="bi bi-save"></i>
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                    {% else %}
+                        <tr>
+                            <td colspan="4" class="text-center text-secondary py-4">
+                                Chưa có cấp độ khóa học.
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
 <div class="card">
+    <div class="card-header">
+        <i class="bi bi-people me-2 text-primary"></i>
+        Quy định sĩ số lớp học
+    </div>
+
     <div class="card-body">
-        <h2 class="h5">Quy định hệ thống</h2>
-        <p class="text-secondary mb-0">
-            Chức năng cập nhật học phí và giới hạn số học viên mỗi lớp sẽ được triển khai tại đây.
-        </p>
+        <div class="d-flex align-items-center gap-3">
+            <div class="rounded-circle bg-primary bg-opacity-10 p-3">
+                <i class="bi bi-person-video3 text-primary fs-3"></i>
+            </div>
+
+            <div>
+                <h5 class="mb-1">Sĩ số tối đa mặc định: 20 học viên</h5>
+                <p class="text-secondary mb-0">
+                    Admin có thể thay đổi sĩ số tối đa riêng cho từng lớp
+                    tại chức năng Quản lý lớp học.
+                </p>
+            </div>
+        </div>
     </div>
 </div>
 
 {% endblock %}
-

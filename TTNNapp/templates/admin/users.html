@@ -1,20 +1,257 @@
-{% extends 'base.html' %}
-{% block title %}Quản lý tài khoản{% endblock %}
+{% extends 'admin/base.html' %}
+
+{% block title %}Quản lý tài khoản | VIETEDU{% endblock %}
+
 {% block content %}
-<h1>Quản lý tài khoản</h1>
-{% with messages = get_flashed_messages(with_categories=true) %}{% for category, message in messages %}<div class="alert alert-{{ category }}">{{ message }}</div>{% endfor %}{% endwith %}
-<div class="card mb-4"><div class="card-body"><h2 class="h5">Tạo tài khoản</h2>
-<form method="post" class="row g-3">
-<div class="col-md-6"><label class="form-label">Họ tên</label><input name="full_name" class="form-control" required></div>
-<div class="col-md-6"><label class="form-label">Email Gmail</label><input name="email" type="email" class="form-control" placeholder="ten@gmail.com" required></div>
-<div class="col-md-4"><label class="form-label">Mật khẩu</label><input name="password" type="password" minlength="6" class="form-control" required></div>
-<div class="col-md-4"><label class="form-label">Vai trò</label><select name="role_code" class="form-select" required>{% for role in roles %}<option value="{{ role.role_code }}">{{ role.role_name }}</option>{% endfor %}</select></div>
-<div class="col-md-4"><label class="form-label">Mã hồ sơ</label><input name="profile_code" class="form-control" placeholder="HV001 / GV001 / NV001"></div>
-<div class="col-12"><small>Admin không cần mã hồ sơ. Mã học viên được hệ thống tự sinh; Giáo viên và Nhân viên phải có mã riêng.</small></div>
-<div class="col-12"><button class="btn btn-primary">Lưu vào MySQL</button></div>
-</form></div></div>
-<h2 class="h4">Danh sách tài khoản</h2>
-<table class="table table-striped bg-white"><thead><tr><th>ID</th><th>Họ tên</th><th>Email</th><th>Vai trò</th><th>Trạng thái</th></tr></thead><tbody>
-{% for user in users %}<tr><td>{{ user.user_id }}</td><td>{{ user.full_name }}</td><td>{{ user.email }}</td><td>{{ user.role.role_name }}</td><td>{{ user.account_status }}</td></tr>{% else %}<tr><td colspan="5" class="text-center">Chưa có tài khoản.</td></tr>{% endfor %}
-</tbody></table>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h1>Quản lý tài khoản</h1>
+        <p class="page-description mb-0">
+            Quản lý tài khoản học viên, giáo viên và nhân viên trung tâm.
+        </p>
+    </div>
+</div>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}
+        <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+            {{ message }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    {% endfor %}
+{% endwith %}
+
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="stat-card">
+            <div class="stat-title">Tổng tài khoản</div>
+            <div class="stat-value">{{ users|length }}</div>
+            <small class="text-secondary">Tổng số tài khoản hệ thống</small>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="stat-card">
+            <div class="stat-title">Đang hoạt động</div>
+            <div class="stat-value">
+                {{ users|selectattr('account_status', 'equalto', 'ACTIVE')|list|length }}
+            </div>
+            <small class="text-secondary">Được phép đăng nhập</small>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="stat-card">
+            <div class="stat-title">Đã khóa</div>
+            <div class="stat-value">
+                {{ users|selectattr('account_status', 'equalto', 'LOCKED')|list|length }}
+            </div>
+            <small class="text-secondary">Không được phép đăng nhập</small>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="stat-card">
+            <div class="stat-title">Vai trò hệ thống</div>
+            <div class="stat-value">{{ roles|length }}</div>
+            <small class="text-secondary">Các nhóm người dùng</small>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-header">
+        <i class="bi bi-person-plus me-2 text-primary"></i>
+        Tạo tài khoản mới
+    </div>
+
+    <div class="card-body">
+        <form method="POST" action="{{ url_for('admin.users') }}">
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label for="full_name" class="form-label">Họ và tên</label>
+                    <input
+                        type="text"
+                        id="full_name"
+                        name="full_name"
+                        class="form-control"
+                        required
+                    >
+                </div>
+
+                <div class="col-md-6">
+                    <label for="email" class="form-label">Email Gmail</label>
+                    <input
+                        type="email"
+                        id="email"
+                        name="email"
+                        class="form-control"
+                        placeholder="ten@gmail.com"
+                        required
+                    >
+                </div>
+
+                <div class="col-md-4">
+                    <label for="password" class="form-label">Mật khẩu</label>
+                    <input
+                        type="password"
+                        id="password"
+                        name="password"
+                        class="form-control"
+                        minlength="6"
+                        required
+                    >
+                </div>
+
+                <div class="col-md-4">
+                    <label for="role_code" class="form-label">Vai trò</label>
+                    <select
+                        id="role_code"
+                        name="role_code"
+                        class="form-select"
+                        required
+                    >
+                        {% for role in roles %}
+                            <option value="{{ role.role_code }}">
+                                {{ role.role_name }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="col-md-4">
+                    <label for="profile_code" class="form-label">Mã hồ sơ</label>
+                    <input
+                        type="text"
+                        id="profile_code"
+                        name="profile_code"
+                        class="form-control"
+                        placeholder="GV001 / NV001"
+                    >
+                </div>
+
+                <div class="col-12">
+                    <small class="text-secondary">
+                        Admin không cần mã hồ sơ. Mã học viên được hệ thống tự sinh.
+                        Giáo viên và nhân viên phải có mã riêng.
+                    </small>
+                </div>
+
+                <div class="col-12">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-plus-lg me-1"></i>
+                        Tạo tài khoản
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>
+            <i class="bi bi-people me-2 text-primary"></i>
+            Danh sách tài khoản
+        </span>
+
+        <span class="badge text-bg-primary">
+            {{ users|length }} tài khoản
+        </span>
+    </div>
+
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Họ và tên</th>
+                        <th>Email</th>
+                        <th>Vai trò</th>
+                        <th>Trạng thái</th>
+                        <th>Ngày tạo</th>
+                        <th>Thao tác</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for user in users %}
+                        <tr>
+                            <td>{{ user.user_id }}</td>
+
+                            <td class="fw-semibold">
+                                {{ user.full_name }}
+                            </td>
+
+                            <td>{{ user.email }}</td>
+
+                            <td>{{ user.role.role_name }}</td>
+
+                            <td>
+                                {% if user.account_status == 'ACTIVE' %}
+                                    <span class="badge bg-success">
+                                        Hoạt động
+                                    </span>
+                                {% elif user.account_status == 'LOCKED' %}
+                                    <span class="badge bg-danger">
+                                        Đã khóa
+                                    </span>
+                                {% else %}
+                                    <span class="badge bg-secondary">
+                                        Ngừng hoạt động
+                                    </span>
+                                {% endif %}
+                            </td>
+
+                            <td>
+                                {{ user.created_at.strftime('%d/%m/%Y') if user.created_at else '' }}
+                            </td>
+
+                            <td>
+                                {% if user.user_id != session.get('user_id') %}
+                                    <form
+                                        method="POST"
+                                        action="{{ url_for('admin.toggle_user_status', user_id=user.user_id) }}"
+                                        onsubmit="return confirm('Bạn có chắc chắn muốn thay đổi trạng thái tài khoản này?');"
+                                    >
+                                        {% if user.account_status == 'ACTIVE' %}
+                                            <button
+                                                type="submit"
+                                                class="btn btn-sm btn-outline-danger"
+                                            >
+                                                <i class="bi bi-lock me-1"></i>
+                                                Khóa
+                                            </button>
+                                        {% else %}
+                                            <button
+                                                type="submit"
+                                                class="btn btn-sm btn-outline-success"
+                                            >
+                                                <i class="bi bi-unlock me-1"></i>
+                                                Mở khóa
+                                            </button>
+                                        {% endif %}
+                                    </form>
+                                {% else %}
+                                    <span class="text-muted small">
+                                        Tài khoản hiện tại
+                                    </span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% else %}
+                        <tr>
+                            <td colspan="7" class="text-center text-secondary py-4">
+                                Chưa có tài khoản nào.
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
 {% endblock %}
