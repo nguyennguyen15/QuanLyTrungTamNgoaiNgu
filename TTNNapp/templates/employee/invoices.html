@@ -1,4 +1,320 @@
-{% extends 'base.html' %}{% block title %}Hóa đơn học phí{% endblock %}{% block content %}
-<h1>Hóa đơn học phí</h1>
-<p>Nhân viên lập và cập nhật trạng thái hóa đơn tại đây.</p>
+{% extends 'employee/base.html' %}
+
+{% block title %}Quản lý hóa đơn | VIETEDU{% endblock %}
+
+{% block content %}
+
+<div class="mb-4">
+    <h1>Quản lý hóa đơn học phí</h1>
+    <p class="page-description">
+        Lập hóa đơn và ghi nhận thanh toán học phí của học viên.
+    </p>
+</div>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}
+        <div class="alert alert-{{ category }} alert-dismissible fade show">
+            {{ message }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    {% endfor %}
+{% endwith %}
+
+<div class="card mb-4">
+    <div class="card-header">
+        <i class="bi bi-receipt me-2 text-primary"></i>
+        Lập hóa đơn học phí
+    </div>
+
+    <div class="card-body">
+        <form method="POST" action="{{ url_for('employee.invoices') }}">
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label for="enrollment_id" class="form-label">
+                        Học viên và khóa học
+                    </label>
+
+                    <select
+                        class="form-select"
+                        id="enrollment_id"
+                        name="enrollment_id"
+                        required
+                    >
+                        <option value="">-- Chọn học viên --</option>
+
+                        {% for enrollment in enrollments %}
+                            <option value="{{ enrollment.enrollment_id }}">
+                                {{ enrollment.student_code }} -
+                                {{ enrollment.full_name }} -
+                                {{ enrollment.course_name }}
+                                ({{ "{:,.0f}".format(enrollment.tuition_fee) }} VNĐ)
+                            </option>
+                        {% endfor %}
+                    </select>
+
+                    {% if not enrollments %}
+                        <small class="text-danger">
+                            Không có đăng ký đủ điều kiện lập hóa đơn.
+                        </small>
+                    {% endif %}
+                </div>
+
+                <div class="col-md-3">
+                    <label for="discount_amount" class="form-label">
+                        Giảm giá (VNĐ)
+                    </label>
+
+                    <input
+                        type="number"
+                        class="form-control"
+                        id="discount_amount"
+                        name="discount_amount"
+                        min="0"
+                        step="1000"
+                        value="0"
+                        required
+                    >
+                </div>
+
+                <div class="col-md-3">
+                    <label for="due_date" class="form-label">
+                        Ngày đến hạn
+                    </label>
+
+                    <input
+                        type="date"
+                        class="form-control"
+                        id="due_date"
+                        name="due_date"
+                    >
+                </div>
+
+                <div class="col-12">
+                    <label for="note" class="form-label">
+                        Ghi chú
+                    </label>
+
+                    <input
+                        type="text"
+                        class="form-control"
+                        id="note"
+                        name="note"
+                        maxlength="255"
+                        placeholder="Ghi chú hóa đơn nếu có"
+                    >
+                </div>
+
+                <div class="col-12">
+                    <button
+                        type="submit"
+                        class="btn btn-primary"
+                        {% if not enrollments %}disabled{% endif %}
+                    >
+                        <i class="bi bi-plus-lg me-1"></i>
+                        Tạo hóa đơn
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>
+            <i class="bi bi-list-ul me-2 text-primary"></i>
+            Danh sách hóa đơn
+        </span>
+
+        <span class="badge text-bg-primary">
+            {{ invoices|length }} hóa đơn
+        </span>
+    </div>
+
+    <div class="card-body">
+        <form method="GET" action="{{ url_for('employee.invoices') }}" class="row g-3 mb-4">
+            <div class="col-md-5">
+                <label for="invoice_keyword" class="visually-hidden">
+                    Tìm hóa đơn
+                </label>
+
+                <input
+                    type="text"
+                    class="form-control"
+                    id="invoice_keyword"
+                    name="q"
+                    value="{{ keyword }}"
+                    placeholder="Tìm mã hóa đơn, học viên hoặc khóa học..."
+                >
+            </div>
+
+            <div class="col-md-4">
+                <label for="invoice_status" class="visually-hidden">
+                    Trạng thái hóa đơn
+                </label>
+
+                <select class="form-select" id="invoice_status" name="status">
+                    <option value="">Tất cả trạng thái</option>
+
+                    {% if selected_status == "UNPAID" %}
+                        <option value="UNPAID" selected>Chưa thanh toán</option>
+                    {% else %}
+                        <option value="UNPAID">Chưa thanh toán</option>
+                    {% endif %}
+
+                    {% if selected_status == "PARTIALLY_PAID" %}
+                        <option value="PARTIALLY_PAID" selected>Thanh toán một phần</option>
+                    {% else %}
+                        <option value="PARTIALLY_PAID">Thanh toán một phần</option>
+                    {% endif %}
+
+                    {% if selected_status == "PAID" %}
+                        <option value="PAID" selected>Đã thanh toán</option>
+                    {% else %}
+                        <option value="PAID">Đã thanh toán</option>
+                    {% endif %}
+
+                    {% if selected_status == "CANCELLED" %}
+                        <option value="CANCELLED" selected>Đã hủy</option>
+                    {% else %}
+                        <option value="CANCELLED">Đã hủy</option>
+                    {% endif %}
+                </select>
+            </div>
+
+            <div class="col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-search me-1"></i>
+                    Tìm kiếm
+                </button>
+
+                <a href="{{ url_for('employee.invoices') }}" class="btn btn-outline-secondary">
+                    Đặt lại
+                </a>
+            </div>
+        </form>
+
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th>Mã hóa đơn</th>
+                        <th>Học viên</th>
+                        <th>Khóa học</th>
+                        <th>Tổng học phí</th>
+                        <th>Đã nộp</th>
+                        <th>Còn nợ</th>
+                        <th>Trạng thái</th>
+                        <th>Ngày nộp gần nhất</th>
+                        <th>Thanh toán</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for invoice in invoices %}
+                        {% set remaining = invoice.total_amount - invoice.paid_amount %}
+
+                        <tr>
+                            <td class="fw-semibold">
+                                {{ invoice.invoice_code }}
+                            </td>
+
+                            <td>
+                                <div class="fw-semibold">{{ invoice.full_name }}</div>
+                                <small class="text-secondary">
+                                    {{ invoice.student_code }}
+                                </small>
+                            </td>
+
+                            <td>{{ invoice.course_name }}</td>
+
+                            <td>
+                                {{ "{:,.0f}".format(invoice.total_amount) }} VNĐ
+                            </td>
+
+                            <td>
+                                {{ "{:,.0f}".format(invoice.paid_amount) }} VNĐ
+                            </td>
+
+                            <td>
+                                {{ "{:,.0f}".format(remaining) }} VNĐ
+                            </td>
+
+                            <td>
+                                {% if invoice.invoice_status == "PAID" %}
+                                    <span class="badge bg-success">Đã thanh toán</span>
+                                {% elif invoice.invoice_status == "PARTIALLY_PAID" %}
+                                    <span class="badge bg-warning text-dark">Thanh toán một phần</span>
+                                {% elif invoice.invoice_status == "UNPAID" %}
+                                    <span class="badge bg-danger">Chưa thanh toán</span>
+                                {% else %}
+                                    <span class="badge bg-secondary">Đã hủy</span>
+                                {% endif %}
+                            </td>
+
+                            <td>
+                                {% if invoice.latest_payment_date %}
+                                    {{ invoice.latest_payment_date.strftime('%d/%m/%Y %H:%M') }}
+                                {% else %}
+                                    <span class="text-secondary">Chưa nộp</span>
+                                {% endif %}
+                            </td>
+
+                            <td>
+                                {% if invoice.invoice_status in ["UNPAID", "PARTIALLY_PAID"] %}
+                                    <form
+                                        method="POST"
+                                        action="{{ url_for('employee.pay_invoice', invoice_id=invoice.invoice_id) }}"
+                                    >
+                                        <div class="mb-2">
+                                            <input
+                                                type="number"
+                                                name="payment_amount"
+                                                class="form-control form-control-sm"
+                                                placeholder="Số tiền"
+                                                min="0.01"
+                                                max="{{ remaining }}"
+                                                step="0.01"
+                                                required
+                                            >
+                                        </div>
+
+                                        <div class="mb-2">
+                                            <select
+                                                name="payment_method"
+                                                class="form-select form-select-sm"
+                                                required
+                                            >
+                                                <option value="CASH">Tiền mặt</option>
+                                                <option value="BANK_TRANSFER">Chuyển khoản</option>
+                                                <option value="ONLINE">Trực tuyến</option>
+                                            </select>
+                                        </div>
+
+                                        <button type="submit" class="btn btn-sm btn-primary w-100">
+                                            <i class="bi bi-cash-coin me-1"></i>
+                                            Ghi nhận
+                                        </button>
+                                    </form>
+                                {% else %}
+                                    <span class="text-success">
+                                        <i class="bi bi-check-circle-fill me-1"></i>
+                                        Hoàn tất
+                                    </span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% else %}
+                        <tr>
+                            <td colspan="9" class="text-center text-secondary py-4">
+                                Chưa có hóa đơn nào.
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
 {% endblock %}

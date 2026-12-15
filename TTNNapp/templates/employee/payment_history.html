@@ -1,0 +1,155 @@
+{% extends 'employee/base.html' %}
+
+{% block title %}Lịch sử thanh toán | VIETEDU{% endblock %}
+
+{% block content %}
+
+<div class="mb-4">
+    <h1>Lịch sử thanh toán</h1>
+    <p class="page-description">
+        Theo dõi các giao dịch thanh toán học phí của học viên.
+    </p>
+</div>
+
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>
+            <i class="bi bi-clock-history me-2 text-primary"></i>
+            Danh sách giao dịch
+        </span>
+
+        <span class="badge text-bg-primary">
+            {{ payments|length }} giao dịch
+        </span>
+    </div>
+
+    <div class="card-body">
+        <form method="GET"
+              action="{{ url_for('employee.payment_history') }}"
+              class="row g-3 mb-4">
+
+            <div class="col-md-8">
+                <label for="payment_keyword" class="visually-hidden">
+                    Tìm kiếm giao dịch
+                </label>
+
+                <input
+                    type="text"
+                    class="form-control"
+                    id="payment_keyword"
+                    name="q"
+                    value="{{ keyword }}"
+                    placeholder="Tìm mã giao dịch, mã hóa đơn, học viên..."
+                >
+            </div>
+
+            <div class="col-md-4 d-flex gap-2">
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-search me-1"></i>
+                    Tìm kiếm
+                </button>
+
+                <a href="{{ url_for('employee.payment_history') }}"
+                   class="btn btn-outline-secondary">
+                    Đặt lại
+                </a>
+            </div>
+        </form>
+
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th>Mã giao dịch</th>
+                        <th>Mã hóa đơn</th>
+                        <th>Học viên</th>
+                        <th>Khóa học</th>
+                        <th>Số tiền</th>
+                        <th>Phương thức</th>
+                        <th>Ngày thanh toán</th>
+                        <th>Trạng thái</th>
+                        <th>Nhân viên</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for payment in payments %}
+                        <tr>
+                            <td class="fw-semibold">
+                                {{ payment.payment_code }}
+                            </td>
+
+                            <td>{{ payment.invoice_code }}</td>
+
+                            <td>
+                                <div class="fw-semibold">
+                                    {{ payment.full_name }}
+                                </div>
+                                <small class="text-secondary">
+                                    {{ payment.student_code }}
+                                </small>
+                            </td>
+
+                            <td>{{ payment.course_name }}</td>
+
+                            <td class="fw-semibold">
+                                {{ "{:,.0f}".format(payment.payment_amount) }} VNĐ
+                            </td>
+
+                            <td>
+                                {% if payment.payment_method == "CASH" %}
+                                    Tiền mặt
+                                {% elif payment.payment_method == "BANK_TRANSFER" %}
+                                    Chuyển khoản
+                                {% else %}
+                                    Trực tuyến
+                                {% endif %}
+                            </td>
+
+                            <td>
+                                {% if payment.payment_date %}
+                                    {{ payment.payment_date.strftime('%d/%m/%Y %H:%M') }}
+                                {% else %}
+                                    {{ payment.created_at.strftime('%d/%m/%Y %H:%M') }}
+                                {% endif %}
+                            </td>
+
+                            <td>
+                                {% if payment.payment_status == "SUCCESS" %}
+                                    <span class="badge bg-success">
+                                        Thành công
+                                    </span>
+                                {% elif payment.payment_status == "PENDING" %}
+                                    <span class="badge bg-warning text-dark">
+                                        Đang xử lý
+                                    </span>
+                                {% elif payment.payment_status == "FAILED" %}
+                                    <span class="badge bg-danger">
+                                        Thất bại
+                                    </span>
+                                {% else %}
+                                    <span class="badge bg-secondary">
+                                        Đã hoàn tiền
+                                    </span>
+                                {% endif %}
+                            </td>
+
+                            <td>
+                                {{ payment.receiver_name or 'Không xác định' }}
+                            </td>
+                        </tr>
+                    {% else %}
+                        <tr>
+                            <td colspan="9"
+                                class="text-center text-secondary py-4">
+                                Chưa có giao dịch thanh toán nào.
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
