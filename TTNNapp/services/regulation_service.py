@@ -1,6 +1,7 @@
 from decimal import Decimal, InvalidOperation
-from sqlalchemy import text
+
 from ..extensions import db
+from ..models import CourseLevel
 
 
 def update_level_tuition(level_id, tuition_fee):
@@ -17,31 +18,16 @@ def update_level_tuition(level_id, tuition_fee):
 
     tuition_fee = tuition_fee.quantize(Decimal("0.01"))
 
-    level = db.session.execute(
-        text("""
-            SELECT level_id
-            FROM course_levels
-            WHERE level_id = :level_id
-        """),
-        {"level_id": level_id}
+    level = CourseLevel.query.filter(
+        CourseLevel.level_id == level_id
     ).first()
 
     if level is None:
         raise ValueError("Không tìm thấy cấp độ khóa học.")
 
     try:
-        db.session.execute(
-            text("""
-                UPDATE course_levels
-                SET tuition_fee = :tuition_fee
-                WHERE level_id = :level_id
-            """),
-            {
-                "level_id": level_id,
-                "tuition_fee": tuition_fee
-            }
-        )
+        level.tuition_fee = tuition_fee
         db.session.commit()
-    except Exception:
+    except Exception as error:
         db.session.rollback()
-        raise ValueError("Không thể cập nhật học phí.")
+        raise ValueError("Không thể cập nhật học phí.") from error

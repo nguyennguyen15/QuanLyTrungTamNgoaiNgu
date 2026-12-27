@@ -1,130 +1,166 @@
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from secrets import token_hex
-from sqlalchemy import text
+
+from sqlalchemy import or_, func
+from sqlalchemy.orm import aliased
 from sqlalchemy.exc import IntegrityError
+
 from ..extensions import db
+from ..models import (
+    User,
+    Student,
+    Teacher,
+    Enrollment,
+    Class,
+    Course,
+    CourseLevel,
+    Invoice,
+    Payment
+)
+
 
 PAYMENT_METHODS = ("CASH", "BANK_TRANSFER", "ONLINE")
 
 
 def get_enrollments_without_invoice():
-    result = db.session.execute(
-        text("""
-            SELECT
-                e.enrollment_id,
-                e.enrollment_status,
-                s.student_code,
-                u.full_name,
-                c.class_code,
-                co.course_name,
-                cl.tuition_fee
-            FROM enrollments e
-            JOIN students s ON e.student_id = s.student_id
-            JOIN users u ON s.user_id = u.user_id
-            JOIN classes c ON e.class_id = c.class_id
-            JOIN courses co ON c.course_id = co.course_id
-            JOIN course_levels cl ON co.level_id = cl.level_id
-            LEFT JOIN invoices i ON e.enrollment_id = i.enrollment_id
-            WHERE e.enrollment_status IN ('CONFIRMED', 'STUDYING')
-              AND i.invoice_id IS NULL
-            ORDER BY e.enrollment_date DESC
-        """)
-    )
-    return result.mappings().all()
+    results = db.session.query(
+        Enrollment,
+        Student.student_code,
+        User.full_name,
+        Class.class_code,
+        Course.course_name,
+        CourseLevel.tuition_fee
+    ).join(
+        Student, Enrollment.student_id == Student.student_id
+    ).join(
+        User, Student.user_id == User.user_id
+    ).join(
+        Class, Enrollment.class_id == Class.class_id
+    ).join(
+        Course, Class.course_id == Course.course_id
+    ).join(
+        CourseLevel, Course.level_id == CourseLevel.level_id
+    ).outerjoin(
+        Invoice, Enrollment.enrollment_id == Invoice.enrollment_id
+    ).filter(
+        Enrollment.enrollment_status.in_(("CONFIRMED", "STUDYING")),
+        Invoice.invoice_id.is_(None)
+    ).order_by(
+        Enrollment.enrollment_date.desc()
+    ).all()
+
+    return [
+        {
+            "enrollment_id": enrollment.enrollment_id,
+            "enrollment_status": enrollment.enrollment_status,
+            "student_code": student_code,
+            "full_name": full_name,
+            "class_code": class_code,
+            "course_name": course_name,
+            "tuition_fee": tuition_fee
+        }
+        for enrollment, student_code, full_name, class_code, course_name, tuition_fee in results
+    ]
 
 
 def get_invoices(keyword=None, status=None):
-    conditions = []
-    params = {}
+    payment_summary = db.session.query(
+        Payment.invoice_id.label("invoice_id"),
+        func.sum(Payment.payment_amount).label("paid_amount"),
+        func.max(Payment.payment_date).label("latest_payment_date")
+    ).filter(
+        Payment.payment_status == "SUCCESS"
+    ).group_by(
+        Payment.invoice_id
+    ).subquery()
 
-    if keyword:
-        conditions.append("""
-            (
-                i.invoice_code LIKE :keyword
-                OR u.full_name LIKE :keyword
-                OR s.student_code LIKE :keyword
-                OR co.course_name LIKE :keyword
+    query = db.session.query(
+        Invoice,
+        Student.student_code,
+        User.full_name,
+        Course.course_name,
+        func.coalesce(payment_summary.c.paid_amount, 0).label("paid_amount"),
+        payment_summary.c.latest_payment_date
+    ).join(
+        Enrollment, Invoice.enrollment_id == Enrollment.enrollment_id
+    ).join(
+        Student, Enrollment.student_id == Student.student_id
+    ).join(
+        User, Student.user_id == User.user_id
+    ).join(
+        Class, Enrollment.class_id == Class.class_id
+    ).join(
+        Course, Class.course_id == Course.course_id
+    ).outerjoin(
+        payment_summary, Invoice.invoice_id == payment_summary.c.invoice_id
+    )
+
+    if keyword and keyword.strip():
+        keyword = keyword.strip()
+
+        query = query.filter(
+            or_(
+                Invoice.invoice_code.contains(keyword),
+                User.full_name.contains(keyword),
+                Student.student_code.contains(keyword),
+                Course.course_name.contains(keyword)
             )
-        """)
-        params["keyword"] = f"%{keyword.strip()}%"
+        )
 
     if status:
-        conditions.append("i.invoice_status = :status")
-        params["status"] = status
+        query = query.filter(
+            Invoice.invoice_status == status
+        )
 
-    where_clause = ""
+    results = query.order_by(
+        Invoice.issue_date.desc()
+    ).all()
 
-    if conditions:
-        where_clause = "WHERE " + " AND ".join(conditions)
-
-    query = f"""
-        SELECT
-            i.invoice_id,
-            i.invoice_code,
-            i.issue_date,
-            i.due_date,
-            i.tuition_amount,
-            i.discount_amount,
-            i.total_amount,
-            i.invoice_status,
-            s.student_code,
-            u.full_name,
-            co.course_name,
-            COALESCE(p.paid_amount, 0) AS paid_amount,
-            p.latest_payment_date
-        FROM invoices i
-        JOIN enrollments e ON i.enrollment_id = e.enrollment_id
-        JOIN students s ON e.student_id = s.student_id
-        JOIN users u ON s.user_id = u.user_id
-        JOIN classes c ON e.class_id = c.class_id
-        JOIN courses co ON c.course_id = co.course_id
-        LEFT JOIN (
-            SELECT
-                invoice_id,
-                SUM(payment_amount) AS paid_amount,
-                MAX(payment_date) AS latest_payment_date
-            FROM payments
-            WHERE payment_status = 'SUCCESS'
-            GROUP BY invoice_id
-        ) p ON i.invoice_id = p.invoice_id
-        {where_clause}
-        ORDER BY i.issue_date DESC
-    """
-
-    result = db.session.execute(text(query), params)
-    return result.mappings().all()
+    return [
+        {
+            "invoice_id": invoice.invoice_id,
+            "invoice_code": invoice.invoice_code,
+            "issue_date": invoice.issue_date,
+            "due_date": invoice.due_date,
+            "tuition_amount": invoice.tuition_amount,
+            "discount_amount": invoice.discount_amount,
+            "total_amount": invoice.total_amount,
+            "invoice_status": invoice.invoice_status,
+            "student_code": student_code,
+            "full_name": full_name,
+            "course_name": course_name,
+            "paid_amount": paid_amount,
+            "latest_payment_date": latest_payment_date
+        }
+        for invoice, student_code, full_name, course_name, paid_amount, latest_payment_date in results
+    ]
 
 
 def create_invoice(enrollment_id, created_by_user_id, discount_amount=0, due_date=None, note=None):
-    enrollment = db.session.execute(
-        text("""
-            SELECT
-                e.enrollment_id,
-                e.enrollment_status,
-                cl.tuition_fee
-            FROM enrollments e
-            JOIN classes c ON e.class_id = c.class_id
-            JOIN courses co ON c.course_id = co.course_id
-            JOIN course_levels cl ON co.level_id = cl.level_id
-            WHERE e.enrollment_id = :enrollment_id
-        """),
-        {"enrollment_id": enrollment_id}
-    ).mappings().first()
+    result = db.session.query(
+        Enrollment,
+        CourseLevel.tuition_fee
+    ).join(
+        Class, Enrollment.class_id == Class.class_id
+    ).join(
+        Course, Class.course_id == Course.course_id
+    ).join(
+        CourseLevel, Course.level_id == CourseLevel.level_id
+    ).filter(
+        Enrollment.enrollment_id == enrollment_id
+    ).first()
 
-    if enrollment is None:
+    if result is None:
         raise ValueError("Không tìm thấy đăng ký học.")
 
-    if enrollment["enrollment_status"] not in ("CONFIRMED", "STUDYING"):
+    enrollment, tuition_fee = result
+
+    if enrollment.enrollment_status not in ("CONFIRMED", "STUDYING"):
         raise ValueError("Đăng ký học chưa được xác nhận.")
 
-    existing = db.session.execute(
-        text("""
-            SELECT invoice_id
-            FROM invoices
-            WHERE enrollment_id = :enrollment_id
-        """),
-        {"enrollment_id": enrollment_id}
+    existing = Invoice.query.filter_by(
+        enrollment_id=enrollment_id
     ).first()
 
     if existing:
@@ -135,10 +171,12 @@ def create_invoice(enrollment_id, created_by_user_id, discount_amount=0, due_dat
     except (InvalidOperation, ValueError, TypeError):
         raise ValueError("Mức giảm giá không hợp lệ.")
 
-    tuition_amount = Decimal(str(enrollment["tuition_fee"]))
+    tuition_amount = Decimal(str(tuition_fee))
 
     if not discount_amount.is_finite():
         raise ValueError("Mức giảm giá không hợp lệ.")
+
+    discount_amount = discount_amount.quantize(Decimal("0.01"))
 
     if discount_amount < 0 or discount_amount > tuition_amount:
         raise ValueError("Mức giảm giá không hợp lệ.")
@@ -147,9 +185,14 @@ def create_invoice(enrollment_id, created_by_user_id, discount_amount=0, due_dat
 
     if due_date:
         try:
-            due_date = date.fromisoformat(due_date)
+            if isinstance(due_date, date):
+                due_date = due_date
+            else:
+                due_date = date.fromisoformat(due_date)
         except (ValueError, TypeError):
             raise ValueError("Ngày đến hạn không hợp lệ.")
+    else:
+        due_date = None
 
     invoice_code = (
         "HD"
@@ -158,48 +201,24 @@ def create_invoice(enrollment_id, created_by_user_id, discount_amount=0, due_dat
         + str(enrollment_id)
     )
 
-    try:
-        result = db.session.execute(
-            text("""
-                INSERT INTO invoices (
-                    enrollment_id,
-                    invoice_code,
-                    created_by_user_id,
-                    due_date,
-                    tuition_amount,
-                    discount_amount,
-                    total_amount,
-                    invoice_status,
-                    note
-                )
-                VALUES (
-                    :enrollment_id,
-                    :invoice_code,
-                    :created_by_user_id,
-                    :due_date,
-                    :tuition_amount,
-                    :discount_amount,
-                    :total_amount,
-                    'UNPAID',
-                    :note
-                )
-            """),
-            {
-                "enrollment_id": enrollment_id,
-                "invoice_code": invoice_code,
-                "created_by_user_id": created_by_user_id,
-                "due_date": due_date,
-                "tuition_amount": tuition_amount,
-                "discount_amount": discount_amount,
-                "total_amount": total_amount,
-                "note": note.strip() if note else None
-            }
-        )
+    new_invoice = Invoice(
+        enrollment_id=enrollment_id,
+        invoice_code=invoice_code,
+        created_by_user_id=created_by_user_id,
+        due_date=due_date,
+        tuition_amount=tuition_amount,
+        discount_amount=discount_amount,
+        total_amount=total_amount,
+        invoice_status="UNPAID",
+        note=note.strip() if note else None
+    )
 
-        invoice_id = result.lastrowid
+    try:
+        db.session.add(new_invoice)
+        db.session.flush()
+        invoice_id = new_invoice.invoice_id
         db.session.commit()
         return invoice_id
-
     except IntegrityError as error:
         db.session.rollback()
         raise ValueError("Không thể tạo hóa đơn cho đăng ký này.") from error
@@ -211,52 +230,48 @@ def record_payment(invoice_id, payment_amount, payment_method, received_by_user_
     except (InvalidOperation, ValueError, TypeError):
         raise ValueError("Số tiền thanh toán không hợp lệ.")
 
-    if not payment_amount.is_finite() or payment_amount <= 0:
-        raise ValueError("Số tiền thanh toán phải lớn hơn 0.")
+    if not payment_amount.is_finite():
+        raise ValueError("Số tiền thanh toán không hợp lệ.")
 
     payment_amount = payment_amount.quantize(Decimal("0.01"))
+
+    if payment_amount <= 0:
+        raise ValueError("Số tiền thanh toán phải lớn hơn 0.")
+
     payment_method = (payment_method or "").strip().upper()
 
     if payment_method not in PAYMENT_METHODS:
         raise ValueError("Phương thức thanh toán không hợp lệ.")
 
     try:
-        invoice = db.session.execute(
-            text("""
-                SELECT invoice_id, total_amount, invoice_status
-                FROM invoices
-                WHERE invoice_id = :invoice_id
-                FOR UPDATE
-            """),
-            {"invoice_id": invoice_id}
-        ).mappings().first()
+        invoice = Invoice.query.filter_by(
+            invoice_id=invoice_id
+        ).with_for_update().first()
 
         if invoice is None:
             raise ValueError("Không tìm thấy hóa đơn.")
 
-        if invoice["invoice_status"] not in ("UNPAID", "PARTIALLY_PAID"):
+        if invoice.invoice_status not in ("UNPAID", "PARTIALLY_PAID"):
             raise ValueError("Hóa đơn không thể tiếp tục thanh toán.")
 
-        paid_before = db.session.execute(
-            text("""
-                SELECT COALESCE(SUM(payment_amount), 0)
-                FROM payments
-                WHERE invoice_id = :invoice_id
-                  AND payment_status = 'SUCCESS'
-            """),
-            {"invoice_id": invoice_id}
-        ).scalar_one()
+        paid_before = db.session.query(
+            func.coalesce(func.sum(Payment.payment_amount), 0)
+        ).filter(
+            Payment.invoice_id == invoice_id,
+            Payment.payment_status == "SUCCESS"
+        ).scalar()
 
-        remaining = Decimal(str(invoice["total_amount"])) - Decimal(str(paid_before))
+        paid_before = Decimal(str(paid_before or 0))
+        remaining = Decimal(str(invoice.total_amount)) - paid_before
 
         if payment_amount > remaining:
             raise ValueError("Số tiền thanh toán vượt quá số tiền còn nợ.")
 
-        paid_total = Decimal(str(paid_before)) + payment_amount
+        paid_total = paid_before + payment_amount
 
         new_status = (
             "PAID"
-            if paid_total >= Decimal(str(invoice["total_amount"]))
+            if paid_total >= Decimal(str(invoice.total_amount))
             else "PARTIALLY_PAID"
         )
 
@@ -266,98 +281,84 @@ def record_payment(invoice_id, payment_amount, payment_method, received_by_user_
             + token_hex(3).upper()
         )
 
-        db.session.execute(
-            text("""
-                INSERT INTO payments (
-                    invoice_id,
-                    payment_code,
-                    payment_method,
-                    payment_amount,
-                    payment_status,
-                    received_by_user_id,
-                    payment_date
-                )
-                VALUES (
-                    :invoice_id,
-                    :payment_code,
-                    :payment_method,
-                    :payment_amount,
-                    'SUCCESS',
-                    :received_by_user_id,
-                    NOW()
-                )
-            """),
-            {
-                "invoice_id": invoice_id,
-                "payment_code": payment_code,
-                "payment_method": payment_method,
-                "payment_amount": payment_amount,
-                "received_by_user_id": received_by_user_id
-            }
+        new_payment = Payment(
+            invoice_id=invoice_id,
+            payment_code=payment_code,
+            payment_method=payment_method,
+            payment_amount=payment_amount,
+            payment_status="SUCCESS",
+            received_by_user_id=received_by_user_id,
+            payment_date=datetime.now()
         )
 
-        db.session.execute(
-            text("""
-                UPDATE invoices
-                SET invoice_status = :invoice_status
-                WHERE invoice_id = :invoice_id
-            """),
-            {
-                "invoice_id": invoice_id,
-                "invoice_status": new_status
-            }
-        )
+        invoice.invoice_status = new_status
 
+        db.session.add(new_payment)
         db.session.commit()
+
     except Exception:
         db.session.rollback()
         raise
+
+
 def get_payment_history(keyword=None):
-    conditions = []
-    params = {}
+    receiver = aliased(User)
 
-    if keyword:
-        conditions.append("""
-            (
-                p.payment_code LIKE :keyword
-                OR i.invoice_code LIKE :keyword
-                OR u.full_name LIKE :keyword
-                OR s.student_code LIKE :keyword
-                OR co.course_name LIKE :keyword
+    query = db.session.query(
+        Payment,
+        Invoice.invoice_code,
+        User.full_name,
+        Student.student_code,
+        Course.course_name,
+        receiver.full_name.label("receiver_name")
+    ).join(
+        Invoice, Payment.invoice_id == Invoice.invoice_id
+    ).join(
+        Enrollment, Invoice.enrollment_id == Enrollment.enrollment_id
+    ).join(
+        Student, Enrollment.student_id == Student.student_id
+    ).join(
+        User, Student.user_id == User.user_id
+    ).join(
+        Class, Enrollment.class_id == Class.class_id
+    ).join(
+        Course, Class.course_id == Course.course_id
+    ).outerjoin(
+        receiver, Payment.received_by_user_id == receiver.user_id
+    )
+
+    if keyword and keyword.strip():
+        keyword = keyword.strip()
+
+        query = query.filter(
+            or_(
+                Payment.payment_code.contains(keyword),
+                Invoice.invoice_code.contains(keyword),
+                User.full_name.contains(keyword),
+                Student.student_code.contains(keyword),
+                Course.course_name.contains(keyword)
             )
-        """)
-        params["keyword"] = f"%{keyword.strip()}%"
+        )
 
-    where_clause = ""
+    results = query.order_by(
+        Payment.payment_date.desc(),
+        Payment.created_at.desc()
+    ).all()
 
-    if conditions:
-        where_clause = "WHERE " + " AND ".join(conditions)
-
-    query = f"""
-        SELECT
-            p.payment_id,
-            p.payment_code,
-            p.payment_method,
-            p.payment_amount,
-            p.payment_status,
-            p.payment_date,
-            p.created_at,
-            i.invoice_code,
-            u.full_name,
-            s.student_code,
-            co.course_name,
-            receiver.full_name AS receiver_name
-        FROM payments p
-        JOIN invoices i ON p.invoice_id = i.invoice_id
-        JOIN enrollments e ON i.enrollment_id = e.enrollment_id
-        JOIN students s ON e.student_id = s.student_id
-        JOIN users u ON s.user_id = u.user_id
-        JOIN classes c ON e.class_id = c.class_id
-        JOIN courses co ON c.course_id = co.course_id
-        LEFT JOIN users receiver ON p.received_by_user_id = receiver.user_id
-        {where_clause}
-        ORDER BY p.payment_date DESC, p.created_at DESC
-    """
-
-    result = db.session.execute(text(query), params)
-    return result.mappings().all()
+    return [
+        {
+            "payment_id": payment.payment_id,
+            "payment_code": payment.payment_code,
+            "payment_method": payment.payment_method,
+            "payment_amount": payment.payment_amount,
+            "payment_status": payment.payment_status,
+            "payment_date": payment.payment_date,
+            "created_at": payment.created_at,
+            "invoice_code": invoice_code,
+            "full_name": full_name,
+            "student_code": student_code,
+            "course_name": course_name,
+            "receiver_name": receiver_name
+        }
+        for payment, invoice_code, full_name, student_code, course_name, receiver_name in results
+    ]

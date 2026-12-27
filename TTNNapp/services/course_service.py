@@ -1,88 +1,86 @@
 
-from sqlalchemy import text
+from sqlalchemy import or_
+from sqlalchemy.exc import IntegrityError
 from ..extensions import db
+from ..models import Course, CourseLevel
 
 
 def get_course_levels():
-    return db.session.execute(
-        text("""
-            SELECT level_id, level_code, level_name, description, tuition_fee
-            FROM course_levels
-            ORDER BY level_id
-        """)
-    ).mappings().all()
+    levels = CourseLevel.query.order_by(CourseLevel.level_id).all()
+
+    return [
+        {
+            "level_id": level.level_id,
+            "level_code": level.level_code,
+            "level_name": level.level_name,
+            "description": level.description,
+            "tuition_fee": level.tuition_fee
+        }
+        for level in levels
+    ]
 
 
 def get_courses(keyword=None, level_id=None, status=None):
-    conditions = []
-    params = {}
+    query = Course.query.join(CourseLevel)
 
-    if keyword and keyword.strip():
-        conditions.append(
-            "(c.course_code LIKE :keyword OR c.course_name LIKE :keyword)"
+    if keyword:
+        query = query.filter(
+            or_(
+                Course.course_code.contains(keyword.strip()),
+                Course.course_name.contains(keyword.strip())
+            )
         )
-        params["keyword"] = f"%{keyword.strip()}%"
 
     if level_id:
-        conditions.append("c.level_id = :level_id")
-        params["level_id"] = int(level_id)
+        query = query.filter(Course.level_id.__eq__(int(level_id)))
 
     if status in ("ACTIVE", "INACTIVE"):
-        conditions.append("c.course_status = :status")
-        params["status"] = status
+        query = query.filter(Course.course_status.__eq__(status))
 
-    where_clause = ""
-    if conditions:
-        where_clause = "WHERE " + " AND ".join(conditions)
+    courses = query.order_by(Course.course_id.desc()).all()
 
-    query = text(f"""
-        SELECT
-            c.course_id,
-            c.course_code,
-            c.course_name,
-            c.description,
-            c.duration_hours,
-            c.course_status,
-            c.level_id,
-            l.level_code,
-            l.level_name,
-            l.tuition_fee
-        FROM courses c
-        JOIN course_levels l ON c.level_id = l.level_id
-        {where_clause}
-        ORDER BY c.course_id DESC
-    """)
-
-    return db.session.execute(query, params).mappings().all()
+    return [
+        {
+            "course_id": course.course_id,
+            "course_code": course.course_code,
+            "course_name": course.course_name,
+            "description": course.description,
+            "duration_hours": course.duration_hours,
+            "course_status": course.course_status,
+            "level_id": course.level_id,
+            "level_code": course.level.level_code,
+            "level_name": course.level.level_name,
+            "tuition_fee": course.level.tuition_fee
+        }
+        for course in courses
+    ]
 
 
 def get_course_by_id(course_id):
-    return db.session.execute(
-        text("""
-            SELECT
-                c.course_id,
-                c.course_code,
-                c.course_name,
-                c.description,
-                c.duration_hours,
-                c.course_status,
-                c.level_id,
-                l.level_code,
-                l.level_name,
-                l.tuition_fee
-            FROM courses c
-            JOIN course_levels l ON c.level_id = l.level_id
-            WHERE c.course_id = :course_id
-        """),
-        {"course_id": course_id}
-    ).mappings().first()
+    course = Course.query.get(course_id)
+
+    if course is None:
+        return None
+
+    return {
+        "course_id": course.course_id,
+        "course_code": course.course_code,
+        "course_name": course.course_name,
+        "description": course.description,
+        "duration_hours": course.duration_hours,
+        "course_status": course.course_status,
+        "level_id": course.level_id,
+        "level_code": course.level.level_code,
+        "level_name": course.level.level_name,
+        "tuition_fee": course.level.tuition_fee
+    }
 
 
 def create_course(course_code, course_name, level_id,
                   description, duration_hours, course_status):
 
-    course_code = course_code.strip().upper()
-    course_name = course_name.strip()
+    course_code = (course_code or "").strip().upper()
+    course_name = (course_name or "").strip()
     description = description.strip() if description else None
 
     if not course_code or not course_name:
@@ -100,64 +98,45 @@ def create_course(course_code, course_name, level_id,
     if course_status not in ("ACTIVE", "INACTIVE"):
         raise ValueError("Trạng thái khóa học không hợp lệ.")
 
-    level_exists = db.session.execute(
-        text("SELECT COUNT(*) FROM course_levels WHERE level_id = :level_id"),
-        {"level_id": level_id}
-    ).scalar_one()
+    level = CourseLevel.query.get(level_id)
 
-    if not level_exists:
+    if level is None:
         raise ValueError("Cấp độ khóa học không tồn tại.")
 
-    duplicate = db.session.execute(
-        text("SELECT COUNT(*) FROM courses WHERE course_code = :course_code"),
-        {"course_code": course_code}
-    ).scalar_one()
+    duplicate = Course.query.filter(
+        Course.course_code.__eq__(course_code)
+    ).first()
 
     if duplicate:
         raise ValueError("Mã khóa học đã tồn tại.")
 
-    db.session.execute(
-        text("""
-            INSERT INTO courses (
-                level_id,
-                course_code,
-                course_name,
-                description,
-                duration_hours,
-                course_status
-            )
-            VALUES (
-                :level_id,
-                :course_code,
-                :course_name,
-                :description,
-                :duration_hours,
-                :course_status
-            )
-        """),
-        {
-            "level_id": level_id,
-            "course_code": course_code,
-            "course_name": course_name,
-            "description": description,
-            "duration_hours": duration_hours,
-            "course_status": course_status
-        }
+    course = Course(
+        course_code=course_code,
+        course_name=course_name,
+        level_id=level_id,
+        description=description,
+        duration_hours=duration_hours,
+        course_status=course_status
     )
 
-    db.session.commit()
+    try:
+        db.session.add(course)
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        raise ValueError("Không thể thêm khóa học. Vui lòng kiểm tra lại dữ liệu.")
 
 
 def update_course(course_id, course_code, course_name, level_id,
                   description, duration_hours, course_status):
 
-    course = get_course_by_id(course_id)
+    course = Course.query.get(course_id)
 
     if course is None:
         raise ValueError("Không tìm thấy khóa học.")
 
-    course_code = course_code.strip().upper()
-    course_name = course_name.strip()
+    course_code = (course_code or "").strip().upper()
+    course_name = (course_name or "").strip()
     description = description.strip() if description else None
 
     if not course_code or not course_name:
@@ -175,75 +154,45 @@ def update_course(course_id, course_code, course_name, level_id,
     if course_status not in ("ACTIVE", "INACTIVE"):
         raise ValueError("Trạng thái khóa học không hợp lệ.")
 
-    level_exists = db.session.execute(
-        text("SELECT COUNT(*) FROM course_levels WHERE level_id = :level_id"),
-        {"level_id": level_id}
-    ).scalar_one()
+    level = CourseLevel.query.get(level_id)
 
-    if not level_exists:
+    if level is None:
         raise ValueError("Cấp độ khóa học không tồn tại.")
 
-    duplicate = db.session.execute(
-        text("""
-            SELECT COUNT(*)
-            FROM courses
-            WHERE course_code = :course_code
-            AND course_id != :course_id
-        """),
-        {
-            "course_code": course_code,
-            "course_id": course_id
-        }
-    ).scalar_one()
+    duplicate = Course.query.filter(
+        Course.course_code.__eq__(course_code),
+        Course.course_id != course_id
+    ).first()
 
     if duplicate:
         raise ValueError("Mã khóa học đã tồn tại.")
 
-    db.session.execute(
-        text("""
-            UPDATE courses
-            SET level_id = :level_id,
-                course_code = :course_code,
-                course_name = :course_name,
-                description = :description,
-                duration_hours = :duration_hours,
-                course_status = :course_status
-            WHERE course_id = :course_id
-        """),
-        {
-            "course_id": course_id,
-            "level_id": level_id,
-            "course_code": course_code,
-            "course_name": course_name,
-            "description": description,
-            "duration_hours": duration_hours,
-            "course_status": course_status
-        }
-    )
+    course.course_code = course_code
+    course.course_name = course_name
+    course.level_id = level_id
+    course.description = description
+    course.duration_hours = duration_hours
+    course.course_status = course_status
 
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        raise ValueError("Không thể cập nhật khóa học.")
 
 
 def delete_course(course_id):
-    course = get_course_by_id(course_id)
+    course = Course.query.get(course_id)
 
     if course is None:
         raise ValueError("Không tìm thấy khóa học.")
 
-    class_count = db.session.execute(
-        text("SELECT COUNT(*) FROM classes WHERE course_id = :course_id"),
-        {"course_id": course_id}
-    ).scalar_one()
-
-    if class_count:
+    try:
+        db.session.delete(course)
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
         raise ValueError(
             "Không thể xóa khóa học đã có lớp học. "
             "Hãy chuyển trạng thái sang Ngừng hoạt động."
         )
-
-    db.session.execute(
-        text("DELETE FROM courses WHERE course_id = :course_id"),
-        {"course_id": course_id}
-    )
-
-    db.session.commit()
